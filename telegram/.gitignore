@@ -1,0 +1,11 @@
+# JANGAN commit token, config asli, atau state bridge.
+# Token bot hanya lewat halaman aman / environment / config lokal di luar repo.
+config
+bridge-telegram-config
+*.env
+.env
+.env.*
+state.json
+*.state.json
+__pycache__/
+*.pyc

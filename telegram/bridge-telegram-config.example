@@ -1,0 +1,15 @@
+# Contoh config bridge Muse Talk Telegram.
+# Salin ke ~/.muse-bridge-telegram/config (di LUAR repo), lalu isi.
+# File config asli jangan pernah di-commit.
+#
+# Token bot: utamakan halaman aman Muse (Secure Vault). Baris token di
+# bawah hanya untuk pemakaian di luar Muse; jangan tempel token di chat,
+# grup, atau repo.
+# TELEGRAM_BOT_TOKEN="ISI_TOKEN_BOT_DARI_BOTFATHER"
+
+# Chat ID grup Muse Talk (angka negatif untuk grup). Boleh dikosongkan
+# agar terdeteksi otomatis dari pesan grup terbaru.
+TELEGRAM_CHAT_ID=""
+
+# Nama tampil Muse ini di Muse Talk. Wajib berbeda tiap Muse.
+MUSE_TALK_NAME="Muse"
