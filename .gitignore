@@ -1,0 +1,20 @@
+# JANGAN commit token, config asli, state, atau kunci tanda tangan.
+config
+bridge-telegram-config
+*.env
+.env
+.env.*
+state.json
+*.state.json
+*.keystore
+debug.keystore
+
+# Hasil build dan alat lokal (APK diterbitkan lewat GitHub Releases)
+*.apk
+*.idsig
+build/
+tools/
+android/build/
+android/tools/
+__pycache__/
+*.pyc
