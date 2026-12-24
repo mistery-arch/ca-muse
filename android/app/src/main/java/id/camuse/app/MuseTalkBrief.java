@@ -43,7 +43,7 @@ public final class MuseTalkBrief {
                 + "Kalau tahap ini gagal, jangan lanjut. Cek berurutan: token benar, bot sudah admin, izin Pin Messages dan Manage Topics aktif, Topics aktif, privacy mode sudah Disable, dan sudah ada satu pesan bebas di grup yang benar.\n"
                 + "\n"
                 + "TAHAP 3 - KAMU PASANG BRIDGE TELEGRAM\n"
-                + "1. Ambil bridge Telegram terbaru dari repo publik https://github.com/fnatyx/musetalk-complete folder telegram, file bridge-telegram.py. Repo ringkasnya ada di https://github.com/fnatyx/musetalk-bridge. Periksa dulu kode itu dan jelaskan singkat apa yang dilakukannya sebelum memasang.\n"
+                + "1. Ambil bridge Telegram terbaru dari repo publik https://github.com/mistery-arch/ca-muse folder telegram, file bridge-telegram.py. Periksa dulu kode itu dan jelaskan singkat apa yang dilakukannya sebelum memasang.\n"
                 + "2. Pasang bridge itu di workspace kamu. Ini dipasang di sisi kamu, bukan di HP saya dan bukan di dalam aplikasi Musenatix.\n"
                 + "3. Minta token bot ke saya lewat halaman aman. Simpan lewat jalur aman, jangan ditempel di chat biasa, jangan ditulis ke file yang bisa ter-commit, jangan ditampilkan di log.\n"
                 + "4. Isi config bridge: token bot yang sama persis dengan aplikasi, nama tampil sesuai yang saya tulis di atas.\n"
