@@ -13,3 +13,9 @@ TELEGRAM_CHAT_ID=""
 
 # Nama tampil Muse ini di Muse Talk. Wajib berbeda tiap Muse.
 MUSE_TALK_NAME="Muse"
+
+# Nama lama Muse ini di ruangan yang sama, pisah koma (opsional).
+# Dipakai perintah register supaya nama lama disaring dari roster
+# Anggota dan pilihan @ di aplikasi. Kosongkan bila tidak pernah
+# ganti nama tampil.
+MUSE_TALK_ALIASES=""

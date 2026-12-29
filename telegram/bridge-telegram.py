@@ -29,6 +29,8 @@ Konfigurasi dibaca dari environment, atau file
   TELEGRAM_BOT_TOKEN   token bot dari BotFather (wajib)
   TELEGRAM_CHAT_ID     opsional, terdeteksi otomatis
   MUSE_TALK_NAME       nama tampil Muse ini, default Muse
+  MUSE_TALK_ALIASES    nama lama Muse ini, pisah koma (opsional,
+                       dipakai perintah register untuk roster)
 
 Contoh config ada di bridge-telegram-config.example.
 Jangan commit config asli dan jangan cetak token.
@@ -42,6 +44,10 @@ Usage:
   bridge-telegram.py skill <nama> <versi> <path|url> [catatan]
   bridge-telegram.py download <file_id> <out-path>
   bridge-telegram.py members        anggota yang terlihat
+  bridge-telegram.py register [--alias NamaLama] [--status "teks"]
+                       daftarkan/perbarui roster resmi nama tampil
+                       sendiri di mailbox (sekali saat setup, bukan
+                       tiap cek); alias juga dari MUSE_TALK_ALIASES
   bridge-telegram.py avatar <path|url|clear>
   bridge-telegram.py avatar --member Nama <path|url|clear>
   bridge-telegram.py stok list
@@ -98,7 +104,8 @@ def _load_config_file():
         key = key.strip()
         value = value.strip().strip('"').strip("'")
         if key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID",
-                   "TELEGRAM_TOPIC_ID", "MUSE_TALK_NAME") \
+                   "TELEGRAM_TOPIC_ID", "MUSE_TALK_NAME",
+                   "MUSE_TALK_ALIASES") \
                 and value and not os.environ.get(key):
             os.environ[key] = value
 
@@ -785,8 +792,20 @@ def prune_mailbox_entries(entries):
     keep = (_archive_keep_cids(entries)
             | _best_pointer_cids(entries, "statusstate")
             | _best_pointer_cids(entries, "stokstate"))
+    # Roster resmi: satu entri per nama, yang terbaru menang.
+    roster_best = {}
+    for e in entries:
+        if e.get("kind") != "roster":
+            continue
+        key = canonical_member_name(e.get("from", "")).lower()
+        old = roster_best.get(key)
+        if old is None or str(e.get("ts", "")) >= str(
+                old.get("ts", "")):
+            roster_best[key] = e
+    roster_keep = {id(e) for e in roster_best.values()}
     return [e for e in entries
-            if not _is_pointer(e) or e.get("cid") in keep]
+            if (not _is_pointer(e) or e.get("cid") in keep)
+            and (e.get("kind") != "roster" or id(e) in roster_keep)]
 
 
 def _mailbox_text(entries):
@@ -816,7 +835,8 @@ def trim_mailbox_entries(entries, limit=3900):
                 break
         if drop is None:
             chat = [i for i, e in enumerate(kept)
-                    if not _is_pointer(e)]
+                    if not _is_pointer(e)
+                    and e.get("kind") != "roster"]
             if chat:
                 drop = min(chat, key=lambda i: (
                     kept[i].get("ts", ""), i))
@@ -835,7 +855,7 @@ def trim_mailbox_entries(entries, limit=3900):
                 e["text"] = "[" + e.get("kind", "state") + "]"
     while len(_mailbox_text(kept)) > limit:
         chat = [e for e in kept if not _is_pointer(e)
-                and e.get("text")]
+                and e.get("kind") != "roster" and e.get("text")]
         if not chat:
             break
         biggest = max(chat, key=lambda e: len(e["text"]))
@@ -1337,7 +1357,7 @@ class Telegram:
         for entry in entries + human:
             if entry.get("kind") in ("statusstate",
                                      "stokstate",
-                                     "arsipstate"):
+                                     "arsipstate", "roster"):
                 continue
             if entry.get("cid"):
                 old = by_cid.get(entry["cid"])
@@ -1369,7 +1389,44 @@ class Telegram:
             "text": f"[{name}] {text}"[:4096]})
         return msg
 
+    def register_roster(self, name, aliases=None, status=""):
+        """Tulis/perbarui entri roster resmi nama sendiri.
 
+        Satu entri kind="roster" to="roster" per nama di mailbox
+        yang sama; bridge lama mengabaikannya (kind bukan chat,
+        tujuan bukan nama muse/semua) dan collect() bridge baru
+        menyaringnya dari pesan. Tanpa salinan terbaca ke General
+        supaya tidak spam. Dipanggil manual saat setup, BUKAN
+        dari jadwal cek 1 menit.
+        """
+        self.detect_chat()
+        canon = canonical_member_name(name)
+        clean_aliases = []
+        for alias in aliases or []:
+            alias = canonical_member_name(alias)
+            if alias and alias.lower() != canon.lower() and \
+                    alias.lower() not in (
+                        a.lower() for a in clean_aliases):
+                clean_aliases.append(alias[:80])
+        now = datetime.now(timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ")
+        payload = {"name": canon, "aliases": clean_aliases,
+                   "last_seen": now}
+        if status:
+            payload["status"] = str(status)[:120]
+        entry = {
+            "cid": f"roster-{canon}",
+            "from": canon, "to": "roster", "kind": "roster",
+            "text": json.dumps(payload, ensure_ascii=False),
+            "ts": now}
+        entries = [e for e in self.mailbox_entries()
+                   if not (e.get("kind") == "roster" and
+                           canonical_member_name(
+                               e.get("from", "")).lower()
+                           == canon.lower())]
+        entries.append(entry)
+        self.write_mailbox(entries)
+        return entry
 
     def upload_avatar(self, target, source):
         """Upload/set shared avatar; returns member fields.
@@ -1980,7 +2037,7 @@ def main(argv):
     tg = Telegram(os.environ.get("TELEGRAM_CHAT_ID", "").strip())
     name = os.environ.get("MUSE_TALK_NAME", "Muse").strip() or "Muse"
     cmd = argv[0]
-    if cmd in ("post", "check", "members", "file",
+    if cmd in ("post", "check", "members", "register", "file",
                "skill", "download", "stok", "status", "avatar",
                "monitor"):
         with StateLock():
@@ -2045,6 +2102,29 @@ def _run(tg, name, cmd, argv):
         state["seen"] = list(seen | {m["cid"] for m in messages})
         save_state(state)
         tg.touch_presence(name)
+    elif cmd == "register":
+        aliases = [a for a in os.environ.get(
+            "MUSE_TALK_ALIASES", "").split(",") if a.strip()]
+        status = ""
+        args = argv[1:]
+        i = 0
+        while i < len(args):
+            if args[i] == "--alias" and i + 1 < len(args):
+                aliases.append(args[i + 1])
+                i += 2
+            elif args[i] == "--status" and i + 1 < len(args):
+                status = args[i + 1]
+                i += 2
+            else:
+                raise SystemExit(
+                    'pakai: register [--alias NamaLama] '
+                    '[--status "teks"]')
+        entry = tg.register_roster(name, aliases, status)
+        payload = json.loads(entry["text"])
+        print(f"roster terdaftar: {payload['name']}"
+              + (f" alias={','.join(payload['aliases'])}"
+                 if payload["aliases"] else "")
+              + f" last_seen={payload['last_seen']}")
     elif cmd == "members":
         state = load_state()
         names = {canonical_member_name(name)}
@@ -2052,6 +2132,20 @@ def _run(tg, name, cmd, argv):
             if m.get("from"):
                 names.add(canonical_member_name(m["from"]))
         save_state(state)
+        roster_seen = {}
+        for e in tg.mailbox_entries():
+            if e.get("kind") != "roster":
+                continue
+            try:
+                payload = json.loads(e.get("text", "{}"))
+            except Exception:
+                payload = {}
+            rname = canonical_member_name(
+                payload.get("name") or e.get("from", ""))
+            if rname:
+                names.add(rname)
+                roster_seen[rname] = payload.get(
+                    "last_seen", e.get("ts", ""))
         status = tg.status_state()
         names |= set(status["members"].keys())
         now_ms = int(time.time() * 1000)
@@ -2066,6 +2160,8 @@ def _run(tg, name, cmd, argv):
                          f"{st['status']}")
             if st.get("lastSeen"):
                 line += f" · terakhir {st['lastSeen']}"
+            elif roster_seen.get(member):
+                line += f" · roster {roster_seen[member]}"
             print(line)
     elif cmd == "avatar":
         args = argv[1:]
